@@ -6,12 +6,12 @@ import { api, emojiFor } from '../lib/api.js'
 import { Card, SectionTitle } from '../components/ui.jsx'
 
 const FALLBACK_CROPS = ['Apple', 'Blueberry', 'Cherry', 'Corn', 'Grape', 'Orange', 'Peach', 'Pepper bell', 'Potato',
-  'Raspberry', 'Soybean', 'Squash', 'Strawberry', 'Tomato']
+  'Raspberry', 'Rice', 'Soybean', 'Squash', 'Strawberry', 'Tomato', 'Wheat']
 
 const STEPS = [
   [Upload, 'Upload a leaf', 'Drop a photo of a single leaf on a plain background.'],
   [Microscope, 'Extract features', '1,982 hand-crafted numbers: colour histograms, GLCM texture and HOG shape.'],
-  [Brain, 'SVM classifies', 'A kernel Support Vector Machine picks one of 38 crop–disease classes.'],
+  [Brain, 'SVM classifies', 'A kernel Support Vector Machine picks the matching crop–disease class.'],
   [FileDown, 'Act on it', 'Get a description, treatment and prevention plan as a PDF report.'],
 ]
 
@@ -50,8 +50,8 @@ export default function Home() {
           </motion.div>
           <div className="mt-10 grid max-w-lg grid-cols-3 gap-4">
             {[
-              [stats ? stats.n_images_total.toLocaleString() : '54,305', 'leaf images'],
-              [stats ? stats.n_classes : 38, 'classes'],
+              [stats ? stats.n_images_total.toLocaleString() : '—', 'leaf images'],
+              [stats ? stats.n_classes : '—', 'classes'],
               [stats ? `${(stats.deployed.accuracy * 100).toFixed(1)}%` : '—', 'test accuracy'],
             ].map(([v, l]) => (
               <div key={l}>

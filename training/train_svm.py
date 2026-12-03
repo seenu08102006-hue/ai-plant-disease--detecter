@@ -34,7 +34,7 @@ from sklearn.svm import SVC
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "training"))
-from app.features import extract_from_path, feature_groups  # noqa: E402
+from app.features import FEATURE_VERSION, extract_from_path, feature_groups  # noqa: E402
 from disease_knowledge import build_mapping  # noqa: E402
 
 MODEL_DIR = ROOT / "model"
@@ -91,6 +91,23 @@ def collect(ds: Path, classes: list[str]):
     return paths, labels, split, "stratified random 80/20"
 
 
+def collect_extra(classes_out: list[str]):
+    """Extra crops (rice, wheat...) prepared by training/prepare_extra_data.py, with their group-aware split."""
+    base, sp_dir = ROOT / "dataset" / "extra", ROOT / "dataset" / "splits"
+    if not (base.is_dir() and (sp_dir / "extra_train.txt").exists()):
+        return [], [], []
+    extra = sorted(p.name for p in base.iterdir() if p.is_dir())
+    classes_out.extend(c for c in extra if c not in classes_out)
+    paths, labels, split = [], [], []
+    for sp in ("train", "test"):
+        for rel in (sp_dir / f"extra_{sp}.txt").read_text().splitlines():
+            rel = rel.strip()
+            if rel and (base / rel).exists():
+                paths.append(str(base / rel)); labels.append(rel.split("/")[0]); split.append(sp)
+    log(f"extra crops: {len(extra)} classes, {len(paths)} images ({', '.join(extra)})")
+    return paths, labels, split
+
+
 def extract_all(paths, n_jobs):
     log(f"extracting features for {len(paths)} images with {n_jobs} workers ...")
     t = time.time()
@@ -131,20 +148,42 @@ def main():
     log(f"dataset: {ds}  |  {len(classes)} classes discovered")
 
     paths, labels, split, split_desc = collect(ds, classes)
+    ep, el, es = collect_extra(classes)
+    if ep:
+        paths = np.concatenate([paths, ep]); labels = np.concatenate([labels, el]); split = np.concatenate([split, es])
+        split_desc += " + group-aware 80/20 for extra crops"
     CACHE_DIR.mkdir(exist_ok=True, parents=True)
     cache = CACHE_DIR / "features.npz"
+
+    # reuse cached features for images already extracted; only compute the new ones
+    X = ok = None
     if cache.exists() and not a.recompute_features:
         z = np.load(cache, allow_pickle=False)
-        if len(z["X"]) == len(paths) and (z["paths"] == paths).all():
-            X, ok = z["X"], z["ok"]; log("loaded cached features", X.shape)
-        else:
+        cached_version = int(z["version"]) if "version" in z.files else 1
+        if cached_version != FEATURE_VERSION:
+            log(f"feature definition changed (cache v{cached_version} -> v{FEATURE_VERSION}): recomputing all features")
             z = None
     else:
         z = None
-    if z is None:
+    if z is not None:
+        index = {p: i for i, p in enumerate(z["paths"])}
+        hit = np.array([p in index for p in paths])
+        if hit.any():
+            dim = z["X"].shape[1]
+            X = np.zeros((len(paths), dim), np.float32); ok = np.zeros(len(paths), bool)
+            src = np.array([index[p] for p in paths[hit]])
+            X[hit], ok[hit] = z["X"][src], z["ok"][src]
+            log(f"reused cached features for {hit.sum()} images")
+            if (~hit).any():
+                Xn, okn = extract_all(paths[~hit], n_jobs)
+                X[~hit], ok[~hit] = Xn, okn
+    if X is None:
         X, ok = extract_all(paths, n_jobs)
-        np.savez_compressed(cache, X=X, ok=ok, paths=paths)
+    np.savez_compressed(cache, X=X, ok=ok, paths=paths, split=split, labels=labels, version=FEATURE_VERSION)
     paths, labels, split, X = paths[ok], labels[ok], split[ok], X[ok]
+    # LabelEncoder numbers classes in sorted order; every per-class list below must use that same order
+    classes = sorted(set(classes))
+    log(f"{len(classes)} classes in total, {len(paths)} images")
 
     le = LabelEncoder().fit(classes)
     y = le.transform(labels)

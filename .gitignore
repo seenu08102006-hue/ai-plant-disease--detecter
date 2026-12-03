@@ -7,5 +7,7 @@ backend/data/
 frontend/node_modules/
 frontend/dist/
 dataset/raw/
+dataset/extra/
+dataset/extra_download/
 *.log
 .env

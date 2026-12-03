@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import { useModelInfo } from '../lib/useModelInfo.js'
 import { motion } from 'framer-motion'
-import { AlertTriangle, ArrowLeft, BookOpen, Calendar, FileDown, HelpCircle, ScanSearch, ShieldCheck, Stethoscope } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BookOpen, Calendar, FileDown, HelpCircle, ScanSearch, ShieldCheck, Stethoscope, Trash2 } from 'lucide-react'
 import CropPicker, { OTHER } from '../components/CropPicker.jsx'
 import { api, assetUrl, emojiFor } from '../lib/api.js'
 import { Card, ConfidenceRing, ErrorBox, Spinner, StatusBadge } from '../components/ui.jsx'
@@ -37,6 +39,10 @@ export default function Result() {
   const [pick, setPick] = useState(null)
   const [rechecking, setRechecking] = useState(false)
   const [recheckError, setRecheckError] = useState(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const navigate = useNavigate()
+  const info = useModelInfo()
 
   useEffect(() => {
     if (r) return
@@ -63,8 +69,20 @@ export default function Result() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/detect" className="btn-ghost !py-2 text-sm"><ArrowLeft className="h-4 w-4" /> New scan</Link>
         <div className="flex gap-2">
+          <button onClick={() => setConfirmOpen(true)}
+            className="btn !py-2 text-sm border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+            <Trash2 className="h-4 w-4" /> Delete
+          </button>
           <a href={assetUrl(r.report_url)} className="btn-primary !py-2 text-sm" download><FileDown className="h-4 w-4" /> Download PDF report</a>
         </div>
+        <ConfirmDialog open={confirmOpen} busy={deleting} title="Delete this scan?"
+          message="This permanently deletes the scan, its leaf image and report from your history."
+          confirmLabel="Delete scan" onCancel={() => setConfirmOpen(false)}
+          onConfirm={async () => {
+            setDeleting(true)
+            try { await api.remove(r.id); navigate('/history', { replace: true }) }
+            catch (e) { setRecheckError(e.message); setConfirmOpen(false) } finally { setDeleting(false) }
+          }} />
       </div>
 
       {r.notes?.length > 0 && (
@@ -85,7 +103,7 @@ export default function Result() {
           {recheckError && <div className="mt-3"><ErrorBox>{recheckError}</ErrorBox></div>}
           {pick === OTHER && (
             <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-              <b>This plant is not supported.</b> The model only knows the 14 crops above, so it cannot give the correct name or disease for
+              <b>This plant is not supported.</b> The model only knows the {info?.crops.length ?? ''} crops above, so it cannot give the correct name or disease for
               this leaf. Please ask a local plant clinic or agricultural extension officer.
             </p>
           )}
@@ -120,7 +138,7 @@ export default function Result() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <div className="label">Crop</div>
-                    <div className="font-display text-2xl font-bold">{unknown && !r.crop_hint ? '❓' : emojiFor(r.plant)} {r.plant}</div>
+                    <div className="font-display text-2xl font-bold">{r.plant === 'Unknown plant' ? '❓' : emojiFor(r.plant)} {r.plant}</div>
                   </div>
                   <div>
                     <div className="label">{unsure ? 'Possible disease' : 'Disease'}</div>
@@ -138,8 +156,8 @@ export default function Result() {
           <Card delay={0.1}>
             <h3 className="mb-1 font-display text-lg font-semibold">{verdict === 'confident' ? 'Top predictions' : 'Closest matches'}</h3>
             <p className="mb-4 text-xs text-gray-500">{verdict === 'confident'
-              ? 'Among the 38 classes the model knows.'
-              : 'Nearest of the 38 known classes. Not a diagnosis.'}</p>
+              ? `Among the ${info?.nClasses ?? ''} classes the model knows.`
+              : `Nearest of the ${info?.nClasses ?? ''} known classes. Not a diagnosis.`}</p>
             <div className="space-y-3" role="list">
               {r.top_predictions.map((p, i) => (
                 <div key={p.class_name} role="listitem">

@@ -55,11 +55,16 @@ def health():
             service.load()  # picks the model up as soon as training has written the files
         except ModelNotReady:
             pass
-    return {"status": "ok", "model_loaded": service.ready,
+    else:
+        service.reload_if_changed()
+    return {"status": "ok", "model_loaded": service.ready, "n_classes": len(service.mapping) if service.ready else 0,
             "detail": None if service.ready else "Model not trained yet: run python training/train_svm.py"}
 
 
 def _ensure_model():
+    if service.ready:
+        service.reload_if_changed()  # picks up a retrained model without restarting the server
+        return
     if not service.ready:
         try:
             service.load()
@@ -132,6 +137,17 @@ def history(limit: int = 50, offset: int = 0, db: Session = Depends(get_db)):
     return {"total": total, "items": [p.to_dict() for p in db.scalars(q)]}
 
 
+@app.delete("/history")
+def clear_history(db: Session = Depends(get_db)):
+    """Delete every saved scan and its stored image."""
+    rows = list(db.scalars(select(Prediction)))
+    for p in rows:
+        (UPLOAD_DIR / p.image_file).unlink(missing_ok=True)
+        db.delete(p)
+    db.commit()
+    return {"deleted": len(rows)}
+
+
 @app.get("/history/{pid}")
 def history_item(pid: str, db: Session = Depends(get_db)):
     return _get(db, pid).to_dict()
@@ -157,7 +173,7 @@ def report(pid: str, db: Session = Depends(get_db)):
 def classes():
     _ensure_model()
     crops: dict[str, list[dict]] = {}
-    for info in service.mapping.values():
+    for info in sorted(service.mapping.values(), key=lambda i: (i["plant"], i["disease"])):
         crops.setdefault(info["plant"], []).append({"disease": info["disease"], "status": info["status"]})
     return {"n_classes": len(service.mapping), "crops": crops}
 

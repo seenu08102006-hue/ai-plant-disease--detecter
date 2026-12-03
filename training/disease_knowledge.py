@@ -140,6 +140,59 @@ DISEASES: dict[str, tuple[str, list[str], list[str]]] = {
         ["No cure: remove and destroy infected plants", "Disinfect stakes, tools and greenhouse surfaces"]),
     "Tomato___healthy": ("No disease symptoms detected. The tomato leaf appears healthy.",
         ["Rotate crops", "Mulch and water at the base", "Scout weekly for early signs of disease"], ["No treatment required"]),
+
+    # ---- Rice (paddy) -------------------------------------------------------------------------------------------
+    "Rice___Bacterial_leaf_blight": (
+        "Bacterial disease (Xanthomonas oryzae pv. oryzae) causing water-soaked streaks from the leaf tip and edges that turn "
+        "yellow to greyish-white; severe early infection makes seedlings wilt ('kresek'). One of the most damaging rice diseases in Asia.",
+        ["Grow resistant varieties", "Use balanced nitrogen and avoid excess, especially late top-dressing",
+         "Use clean seed and raise healthy nurseries", "Drain fields and remove stubble, weeds and volunteer rice that harbour the bacterium",
+         "Avoid clipping seedling tips at transplanting"],
+        ["No fully effective chemical cure: drain the field and stop extra nitrogen when symptoms appear",
+         "Copper-based bactericides can reduce spread where they are recommended locally"]),
+    "Rice___Brown_spot": (
+        "Fungal disease (Bipolaris oryzae) with oval brown spots that have a grey or whitish centre, on leaves and grains. "
+        "Typical of nutrient-poor soils and stressed crops; it caused the 1943 Bengal famine.",
+        ["Correct soil fertility: balanced N-P-K, plus potassium and silicon where deficient",
+         "Use certified seed and treat it with a fungicide or hot water", "Avoid water stress"],
+        ["Spray mancozeb, propiconazole or edifenphos when spots appear at tillering or booting",
+         "Apply potassium fertiliser on deficient soils"]),
+    "Rice___Leaf_blast": (
+        "Fungal disease (Magnaporthe oryzae) producing diamond- or spindle-shaped lesions with grey centres and brown borders. "
+        "In humid weather it spreads quickly and can also attack the neck of the panicle (neck blast).",
+        ["Plant blast-resistant varieties", "Avoid excess nitrogen; split the applications",
+         "Keep fields flooded (drought stress increases blast)", "Treat seed with a fungicide and destroy infected straw"],
+        ["Spray tricyclazole, azoxystrobin or isoprothiolane at the first lesions",
+         "Repeat at booting and heading in blast-prone weather to protect the panicle"]),
+    "Rice___Tungro": (
+        "Viral disease (rice tungro bacilliform + spherical viruses) spread by green leafhoppers. Leaves turn yellow to orange "
+        "from the tip, plants are stunted with fewer tillers, and yield losses can be severe.",
+        ["Grow tungro-resistant varieties", "Plant at the same time as neighbouring fields and avoid overlapping crops",
+         "Control green leafhoppers early in the season", "Plough under stubble and remove ratoons that keep the virus alive"],
+        ["No cure for infected plants: rogue and destroy them early",
+         "Control the leafhopper vector with recommended insecticides (e.g. imidacloprid) or light traps"]),
+    "Rice___healthy": ("No disease symptoms detected. The rice leaf appears healthy.",
+        ["Use balanced fertiliser", "Keep the water level appropriate for the growth stage", "Scout weekly for blast and leafhoppers"],
+        ["No treatment required"]),
+
+    # ---- Wheat -------------------------------------------------------------------------------------------------
+    "Wheat___Brown_rust": (
+        "Fungal disease, also called leaf rust (Puccinia triticina). Small round orange-brown pustules scattered on the upper leaf "
+        "surface reduce photosynthesis and grain filling. Favoured by mild temperatures (15-22 °C) and dew.",
+        ["Grow rust-resistant varieties", "Destroy volunteer wheat that carries rust between seasons",
+         "Sow on time and avoid excess nitrogen", "Scout fields regularly from tillering"],
+        ["Spray a triazole fungicide (propiconazole or tebuconazole) at the first pustules",
+         "Repeat after about 15 days if the disease keeps spreading"]),
+    "Wheat___Yellow_rust": (
+        "Fungal disease, also called stripe rust (Puccinia striiformis f. sp. tritici). Yellow-orange pustules form stripes "
+        "along the leaf veins. It thrives in cool, humid weather (10-15 °C) and can cut yields by over 50% on susceptible varieties.",
+        ["Grow resistant varieties and replace ones whose resistance has broken down",
+         "Avoid very early sowing in known hotspots", "Remove volunteer wheat and grassy hosts", "Monitor closely in cool, wet weeks"],
+        ["Spray propiconazole or tebuconazole as soon as stripes appear",
+         "Repeat after 15-20 days if conditions remain favourable"]),
+    "Wheat___healthy": ("No disease symptoms detected. The wheat leaf appears healthy.",
+        ["Sow certified seed of resistant varieties", "Use balanced fertiliser", "Scout for rust stripes and pustules every week"],
+        ["No treatment required"]),
 }
 
 

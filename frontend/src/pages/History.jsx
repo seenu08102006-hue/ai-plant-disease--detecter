@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { FileDown, Search, Trash2, Upload } from 'lucide-react'
 import { api, assetUrl, emojiFor } from '../lib/api.js'
 import { ErrorBox, SectionTitle, Spinner, StatusBadge } from '../components/ui.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 
 export default function History() {
   const [items, setItems] = useState(null)
@@ -17,9 +18,27 @@ export default function History() {
     (filter === 'All' || p.status === filter) &&
     `${p.plant} ${p.disease} ${p.original_name}`.toLowerCase().includes(q.toLowerCase())), [items, q, filter])
 
-  const remove = async (id) => {
-    if (!confirm('Delete this prediction from history?')) return
-    try { await api.remove(id); setItems((xs) => xs.filter((x) => x.id !== id)) } catch (e) { setError(e.message) }
+  // pending = { kind: 'one', item } | { kind: 'all' } | null
+  const [pending, setPending] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  const confirmDelete = async () => {
+    setBusy(true); setError(null)
+    try {
+      if (pending.kind === 'all') {
+        await api.clearHistory()
+        setItems([])
+      } else {
+        await api.remove(pending.item.id)
+        setItems((xs) => xs.filter((x) => x.id !== pending.item.id))
+      }
+      setPending(null)
+    } catch (e) {
+      setError(e.message)
+      setPending(null)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const stats = useMemo(() => {
@@ -30,7 +49,27 @@ export default function History() {
 
   return (
     <div>
-      <SectionTitle eyebrow="Prediction history" title="Your past scans" sub="Every upload is stored with its prediction, date and confidence." />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionTitle eyebrow="Prediction history" title="Your past scans" sub="Every upload is stored with its prediction, date and confidence." />
+        {items?.length > 0 && (
+          <button onClick={() => setPending({ kind: 'all' })}
+            className="btn mb-8 !py-2 text-sm border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20">
+            <Trash2 className="h-4 w-4" /> Clear all history
+          </button>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={!!pending}
+        busy={busy}
+        title={pending?.kind === 'all' ? 'Clear all history?' : 'Delete this scan?'}
+        message={pending?.kind === 'all'
+          ? `This permanently deletes all ${items?.length ?? 0} scans, their leaf images and reports. This cannot be undone.`
+          : pending && `This permanently deletes the ${pending.item.plant} scan from ${new Date(pending.item.created_at).toLocaleString()}, its leaf image and report.`}
+        confirmLabel={pending?.kind === 'all' ? 'Delete everything' : 'Delete scan'}
+        onConfirm={confirmDelete}
+        onCancel={() => setPending(null)}
+      />
 
       <div className="mb-6 grid grid-cols-3 gap-4">
         {[['Total scans', stats.total], ['Diseased', stats.diseased], ['Avg. confidence', `${stats.avg.toFixed(1)}%`]].map(([l, v]) => (
@@ -87,9 +126,15 @@ export default function History() {
               </Link>
               <div className="flex items-center justify-between border-t border-leaf-900/10 px-4 py-2.5 text-xs text-gray-500 dark:border-white/10">
                 <span>{new Date(p.created_at).toLocaleString()}</span>
-                <div className="flex gap-1">
-                  <a href={assetUrl(p.report_url)} download aria-label="Download report" className="rounded-lg p-2 hover:bg-leaf-100 hover:text-leaf-700 dark:hover:bg-white/10"><FileDown className="h-4 w-4" /></a>
-                  <button onClick={() => remove(p.id)} aria-label="Delete" className="rounded-lg p-2 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-500/15"><Trash2 className="h-4 w-4" /></button>
+                <div className="flex gap-1.5">
+                  <a href={assetUrl(p.report_url)} download title="Download PDF report"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-medium text-leaf-700 hover:bg-leaf-100 dark:text-leaf-300 dark:hover:bg-white/10">
+                    <FileDown className="h-4 w-4" /> PDF
+                  </a>
+                  <button onClick={() => setPending({ kind: 'one', item: p })} title="Delete this scan"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-medium text-red-600 hover:bg-red-100 dark:text-red-400 dark:hover:bg-red-500/15">
+                    <Trash2 className="h-4 w-4" /> Delete
+                  </button>
                 </div>
               </div>
             </motion.div>

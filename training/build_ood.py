@@ -33,13 +33,17 @@ K, DIMS, PCTL = 10, 32, 99.0
 
 
 def main():
-    if not CACHE.exists() or not SPLIT.exists():
-        sys.exit("Feature cache or split file missing: run python training/train_svm.py first")
+    if not CACHE.exists():
+        sys.exit("Feature cache missing: run python training/train_svm.py first")
     z = np.load(CACHE, allow_pickle=False)
     X, paths = z["X"][z["ok"]], z["paths"][z["ok"]]
-    train_set = {l.strip() for l in SPLIT.read_text().splitlines() if l.strip()}
-    is_tr = np.array(["/".join(Path(p).parts[-4:]) in train_set for p in paths])
-    labels = np.array([Path(p).parts[-2] for p in paths])
+    if "split" in z.files:  # written by train_svm.py (covers PlantVillage and extra crops)
+        is_tr = z["split"][z["ok"]] == "train"
+        labels = z["labels"][z["ok"]]
+    else:  # older cache: PlantVillage only
+        train_set = {l.strip() for l in SPLIT.read_text().splitlines() if l.strip()}
+        is_tr = np.array(["/".join(Path(p).parts[-4:]) in train_set for p in paths])
+        labels = np.array([Path(p).parts[-2] for p in paths])
 
     scaler = joblib.load(MODEL_DIR / "scaler.pkl")
     model = joblib.load(MODEL_DIR / "model.pkl")

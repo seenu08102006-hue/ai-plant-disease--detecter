@@ -5,6 +5,7 @@ import { Camera, ImagePlus, Lightbulb, RefreshCw, ScanSearch, X } from 'lucide-r
 import { api } from '../lib/api.js'
 import { Card, ErrorBox, SectionTitle } from '../components/ui.jsx'
 import CropPicker, { OTHER } from '../components/CropPicker.jsx'
+import { useModelInfo } from '../lib/useModelInfo.js'
 
 const STAGES = ['Resizing to 256 × 256', 'Computing RGB & HSV histograms', 'Measuring GLCM / Haralick texture',
   'Extracting HOG shape descriptors', 'Running the SVM classifier']
@@ -21,6 +22,7 @@ export default function Detect() {
   const [backendDown, setBackendDown] = useState(false)
   const [crop, setCrop] = useState('')
   const unsupported = crop === OTHER
+  const info = useModelInfo()
   const inputRef = useRef(null)
   const navigate = useNavigate()
 
@@ -164,7 +166,7 @@ export default function Detect() {
             <CropPicker value={crop} onChange={setCrop} disabled={loading} />
             {unsupported && (
               <div className="mt-4 rounded-2xl border border-amber-300/60 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                <b>This plant is not supported.</b> The model was trained only on the 14 crops listed above (PlantVillage dataset).
+                <b>This plant is not supported.</b> The model was trained only on the {info ? info.crops.length : ''} crops listed above.
                 It cannot name or diagnose other plants such as roses, and any answer it gave would be a wrong name. Please consult a local plant clinic or agricultural extension officer.
               </div>
             )}
@@ -176,13 +178,14 @@ export default function Detect() {
           <h3 className="mb-4 flex items-center gap-2 font-display text-lg font-semibold"><Lightbulb className="h-5 w-5 text-amber-500" /> Tips for accurate results</h3>
           <ul className="space-y-3 text-sm text-gray-600 dark:text-gray-300">
             {['One leaf per photo, centred', 'Plain, uncluttered background', 'Good, even daylight — no harsh shadows',
-              'Show the upper surface with symptoms visible', 'Supported crops: apple, blueberry, cherry, corn, grape, orange, peach, bell pepper, potato, raspberry, soybean, squash, strawberry, tomato']
+              'Show the upper surface with symptoms visible',
+              ...(info ? [`Supported crops: ${info.crops.join(', ').toLowerCase()}`] : [])]
               .map((t) => (
                 <li key={t} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-leaf-500" />{t}</li>
               ))}
           </ul>
           <p className="mt-5 rounded-2xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-            The SVM only knows the 38 PlantVillage classes. Photos of other plants, or field photos with busy backgrounds,
+            The SVM only knows the {info?.nClasses ?? ''} crop–disease classes it was trained on. Photos of other plants, or field photos with busy backgrounds,
             will still be mapped to the closest class, so check the confidence score.
           </p>
         </Card>

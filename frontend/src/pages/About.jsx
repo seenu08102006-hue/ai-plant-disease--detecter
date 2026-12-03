@@ -6,6 +6,7 @@ import {
 import { Card, SectionTitle } from '../components/ui.jsx'
 import { Formula, Tex } from '../components/Math.jsx'
 import { STAGES } from '../content/mathConcepts.js'
+import { pairwiseSvms, useModelInfo } from '../lib/useModelInfo.js'
 
 const STAGE_ICONS = { Image: ImageIcon, Microscope, SlidersHorizontal, ScanLine, BarChart3, ShieldCheck }
 
@@ -14,7 +15,7 @@ const PIPELINE = [
   ['Resize 256²', 'area interpolation'],
   ['Features', 'histograms · GLCM · HOG'],
   ['Standardise', 'z-score'],
-  ['SVM', '703 one-vs-one'],
+  ['SVM', 'one-vs-one voting'],
   ['Platt scaling', 'probabilities'],
   ['Safeguards', 'threshold · crop · kNN'],
 ]
@@ -125,6 +126,7 @@ function MathReference() {
 }
 
 export default function About() {
+  const info = useModelInfo()
   return (
     <div className="space-y-16">
       <SectionTitle eyebrow="About the project" title="How the AI plant doctor works"
@@ -200,10 +202,12 @@ export default function About() {
           </Card>
         </div>
         <Card className="mt-5">
-          <h4 className="font-display text-lg font-semibold">From two classes to 38, with confidence scores</h4>
+          <h4 className="font-display text-lg font-semibold">From two classes to many, with confidence scores</h4>
           <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
             SVMs are binary. scikit-learn's <code>SVC</code> trains a <b>one-vs-one</b> classifier for every pair of classes:
-            k(k−1)/2 = 38·37/2 = <b>703 binary SVMs</b>, and the class with the most votes wins. Confidence percentages come from
+            {info
+              ? <>k(k−1)/2 = {info.nClasses}·{info.nClasses - 1}/2 = <b>{pairwiseSvms(info.nClasses).toLocaleString()} binary SVMs</b></>
+              : <>k(k−1)/2 binary SVMs</>}, and the class with the most votes wins. Confidence percentages come from
             <b> Platt scaling</b>, which fits a sigmoid <Tex>{String.raw`P(y=1\mid\mathbf x)=1/(1+e^{A f(\mathbf x)+B})`}</Tex> to the SVM scores with cross-validation.
             Features are standardised (zero mean, unit variance) first, because kernels depend on distances.
           </p>
@@ -213,7 +217,7 @@ export default function About() {
       {/* Why SVM */}
       <section>
         <SectionTitle eyebrow="Why an SVM?" title="Why this classifier and not another"
-          sub="The SVM suits this problem: about 17k training images, 1,982 correlated features, and a need for a convex, reproducible, explainable model." />
+          sub="The SVM suits this problem: about 21k training images, 1,982 correlated features, and a need for a convex, reproducible, explainable model." />
         <div className="grid gap-5 lg:grid-cols-[0.8fr_1.2fr]">
           <Card>
             <h4 className="mb-3 font-display text-lg font-semibold">What the SVM brings</h4>
@@ -271,15 +275,24 @@ export default function About() {
         <Card>
           <h3 className="mb-2 flex items-center gap-2 font-display text-2xl font-bold"><Leaf className="h-6 w-6 text-leaf-600" /> The PlantVillage dataset</h3>
           <p className="text-gray-700 dark:text-gray-300">
-            54,305 images of healthy and diseased leaves covering <b>14 crops</b> and <b>26 diseases</b> (38 classes), photographed on plain
+            The base dataset: 54,305 images of healthy and diseased leaves covering <b>14 crops</b> and <b>26 diseases</b> (38 classes), photographed on plain
             backgrounds under controlled conditions. Released openly by Mohanty, Hughes &amp; Salathé (2016), <i>Using Deep Learning for Image-Based Plant Disease Detection</i>, Frontiers in Plant Science.
           </p>
           <p className="mt-3 text-gray-700 dark:text-gray-300">
             Several photos were taken of each physical leaf, so a random split would put near-duplicates in both train and test. This project uses the
             <b> official leaf-grouped 80/20 split</b>, so test accuracy reflects leaves the model has never seen.
           </p>
+          <h4 className="mt-5 flex items-center gap-2 font-display text-lg font-semibold">🍚 🌾 Extra crops: rice and wheat</h4>
+          <p className="mt-1 text-gray-700 dark:text-gray-300">
+            PlantVillage has no cereals, so rice and wheat were added from two openly licensed (CC-BY-4.0) collections on Hugging Face:
+            <b> ipartzix/Crop_Disease_Image_Dataset</b> (rice brown spot, leaf blast and healthy; wheat brown rust, yellow rust and healthy) and
+            <b> AgML rice_leaf_disease_classification_india</b> (rice bacterial leaf blight, blast, brown spot and tungro).
+            Exact duplicates were removed, and near-identical photos (flipped or re-saved copies, found with a perceptual hash) were kept
+            together on one side of the train/test split, the same idea as PlantVillage's leaf-grouped split.
+          </p>
           <p className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-            Limitation: lab-style photos. Accuracy drops on field photos with soil, hands or other leaves in the frame, and plants outside the 14 crops cannot be named.
+            Limitation: PlantVillage photos are lab-style, while the rice and wheat photos come from other sources and settings. Accuracy drops on
+            photos unlike the training images, and plants outside the {info ? info.crops.length : ''} supported crops cannot be named.
           </p>
           <a href="https://github.com/spMohanty/PlantVillage-Dataset" target="_blank" rel="noreferrer" className="btn-ghost mt-4 !py-2 text-sm"><BarChart3 className="h-4 w-4" /> Dataset on GitHub</a>
         </Card>

@@ -12,19 +12,20 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 
 import cv2
 import joblib
 import numpy as np
 
-from .config import CONFIDENT, MODEL_DIR
+from .config import CONFIDENT, CROP_SURE, MODEL_DIR
 from .features import extract_features
 
 REQUIRED = ["model.pkl", "scaler.pkl", "label_encoder.pkl", "disease_mapping.json"]
 
 UNRECOGNISED = {
     "description": "This image does not look like any of the leaves the model was trained on. It may be a plant that is "
-                   "not supported (the model knows 14 crops from the PlantVillage dataset), a photo with several "
+                   "not supported (only the crops listed on the Detect page are known), a photo with several "
                    "leaves or a busy background, or a blurry image.",
     "prevention": ["Photograph a single leaf on a plain background (paper, a table) in even daylight",
                    "Make sure the plant is one of the supported crops",
@@ -43,15 +44,47 @@ class ModelService:
         self.model = self.scaler = self.encoder = self.ood = None
         self.mapping: dict = {}
         self.crops: dict[str, list[str]] = {}
+        self._loaded_sig: tuple | None = None
+        self._failed_sig: tuple | None = None
 
     @property
     def ready(self) -> bool:
         return self.model is not None
 
+    @staticmethod
+    def _signature() -> tuple:
+        """Modification times of all model files; changes when training writes a new model."""
+        return tuple((MODEL_DIR / n).stat().st_mtime if (MODEL_DIR / n).exists() else 0.0
+                     for n in REQUIRED + ["ood.pkl"])
+
+    def reload_if_changed(self, settle_seconds: float = 10.0) -> bool:
+        """Hot-reload after retraining, so a new model works without restarting the server.
+
+        Waits until the files have not changed for `settle_seconds` (training writes them one by one),
+        and keeps serving the current model if the new files cannot be loaded.
+        """
+        sig = self._signature()
+        if not self.ready or sig in (self._loaded_sig, self._failed_sig):
+            return False
+        if time.time() - max(sig) < settle_seconds:
+            return False  # still being written
+        try:
+            fresh = ModelService()
+            fresh.load()
+        except Exception as e:  # half-written or incompatible files: keep the old model
+            print("WARNING: model reload failed, keeping the current model:", e)
+            self._failed_sig = sig  # don't retry the same broken files on every request
+            return False
+        with self._lock:
+            self.__dict__.update({k: v for k, v in fresh.__dict__.items() if k != "_lock"})
+        print(f"Reloaded model: {len(self.mapping)} classes, {len(self.crops)} crops")
+        return True
+
     def load(self) -> None:
         missing = [n for n in REQUIRED if not (MODEL_DIR / n).exists()]
         if missing:
             raise ModelNotReady(f"Missing {missing} in {MODEL_DIR}. Train first: python training/train_svm.py")
+        sig = self._signature()
         self.scaler = joblib.load(MODEL_DIR / "scaler.pkl")
         self.encoder = joblib.load(MODEL_DIR / "label_encoder.pkl")
         self.mapping = json.loads((MODEL_DIR / "disease_mapping.json").read_text())
@@ -61,6 +94,7 @@ class ModelService:
             crops.setdefault(info["plant"], []).append(cls)
         self.crops = dict(sorted(crops.items()))
         self.model = joblib.load(MODEL_DIR / "model.pkl")
+        self._loaded_sig = sig
 
     @staticmethod
     def decode(data: bytes) -> np.ndarray | None:
@@ -109,19 +143,34 @@ class ModelService:
         info = dict(self.mapping[best_cls])
         ratio = self._novelty_ratio(x, best_cls)
 
+        # Crop-level confidence: P(crop | x) = sum of its classes' probabilities. The crop can be clear
+        # (e.g. 94% rice) even when the disease is not, and then we should still name the crop.
+        plants = np.array([self.mapping[n]["plant"] for n in names])
+        crop_probs = {p: float(raw[plants == p].sum()) for p in self.crops}
+        likely_crop = max(crop_probs, key=crop_probs.get)
+        crop_sure = crop is None and crop_probs[likely_crop] >= CROP_SURE
+
         if ratio is not None and ratio > 1.0:
             verdict = "unrecognised"
-            notes.insert(0, "Not recognised: the image is unlike the training leaves of the closest class. "
-                            "The suggestions below are only the nearest matches.")
-            info.update({"plant": crop or "Unknown plant", "disease": "Not recognised", "status": "Unknown",
-                         **UNRECOGNISED})
+            if crop_sure:
+                notes.insert(0, f"This looks like a {likely_crop} leaf ({crop_probs[likely_crop] * 100:.0f}% sure), but the disease "
+                                f"could not be identified reliably: the photo is unlike the {likely_crop} training images of the "
+                                "closest disease. The suggestions below are only the nearest matches.")
+            else:
+                notes.insert(0, "Not recognised: the image is unlike the training leaves of the closest class. "
+                                "The suggestions below are only the nearest matches.")
+            info.update({"plant": crop or (likely_crop if crop_sure else "Unknown plant"), "disease": "Not recognised",
+                         "status": "Unknown", **UNRECOGNISED})
         elif conf < CONFIDENT:
             verdict = "uncertain"
             notes.insert(0, f"Not sure: {conf * 100:.0f}% is below the {CONFIDENT * 100:.0f}% confidence needed for a reliable "
-                            "diagnosis." + ("" if crop else " If this plant is not one of the supported crops, the name is "
-                                                              "not meaningful. Select the crop and check again."))
+                            "diagnosis." + ("" if crop or crop_sure else " If this plant is not one of the supported crops, "
+                                                                          "the name is not meaningful. Select the crop and check again."))
         else:
             verdict = "confident"
+        if verdict == "uncertain" and crop_sure:
+            notes.insert(1, f"The crop itself is clear: {likely_crop} ({crop_probs[likely_crop] * 100:.0f}% sure). "
+                            f"Only the disease is uncertain; select {likely_crop} to compare its diseases.")
         return {**info, "class_name": best_cls, "confidence_raw": conf, "top_predictions": top,
                 "verdict": verdict, "notes": notes, "crop_hint": crop, "crop_match": crop_match,
                 "novelty_ratio": ratio, "low_confidence": verdict != "confident"}

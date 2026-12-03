@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react'
-import { api, emojiFor } from '../lib/api.js'
+import { emojiFor } from '../lib/api.js'
+import { useModelInfo } from '../lib/useModelInfo.js'
 
 export const OTHER = '__other__'
 
 /** Crop chooser: "Auto-detect", each supported crop, and "Other / not listed". */
 export default function CropPicker({ value, onChange, compact = false, disabled = false }) {
-  const [crops, setCrops] = useState([])
-  useEffect(() => { api.classes().then((d) => setCrops(Object.keys(d.crops).sort())).catch(() => {}) }, [])
+  const crops = useModelInfo()?.crops ?? []
 
   const chip = (key, label, emoji, title) => {
     const active = value === key

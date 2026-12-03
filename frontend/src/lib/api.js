@@ -27,6 +27,7 @@ export const api = {
   history: (limit = 100) => request(`/history?limit=${limit}`),
   item: (id) => request(`/history/${id}`),
   remove: (id) => request(`/history/${id}`, { method: 'DELETE' }),
+  clearHistory: () => request('/history', { method: 'DELETE' }),
   classes: () => request('/classes'),
   metrics: () => request('/metrics'),
 }
@@ -36,6 +37,6 @@ export const assetUrl = (p) => `${API}${p}`
 export const CROP_EMOJI = {
   Apple: '🍎', Blueberry: '🫐', Cherry: '🍒', Corn: '🌽', Grape: '🍇', Orange: '🍊', Peach: '🍑',
   Pepper: '🫑', 'Pepper bell': '🫑', Potato: '🥔', Raspberry: '🌺', Soybean: '🫘', Squash: '🎃',
-  Strawberry: '🍓', Tomato: '🍅',
+  Strawberry: '🍓', Tomato: '🍅', Rice: '🍚', Wheat: '🌾',
 }
 export const emojiFor = (plant) => CROP_EMOJI[plant] || CROP_EMOJI[plant?.split(' ')[0]] || '🌿'

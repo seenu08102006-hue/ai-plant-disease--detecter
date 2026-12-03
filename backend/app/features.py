@@ -90,11 +90,44 @@ def shape_features(gray: np.ndarray) -> np.ndarray:
                block_norm="L2-Hys", feature_vector=True)
 
 
-def extract_features(bgr: np.ndarray) -> np.ndarray:
-    """BGR uint8 image of any size -> 1-D float32 feature vector."""
+# Bump when the feature definition changes, so cached training features are recomputed.
+FEATURE_VERSION = 2
+MAX_ASPECT = 1.15   # images up to this long/short ratio are treated as square
+MAX_VIEWS = 4
+
+
+def square_views(bgr: np.ndarray) -> list[np.ndarray]:
+    """Overlapping square crops along the long side of a non-square image.
+
+    Squashing a 335x597 phone photo into 256x256 bends every leaf and edge, so the shape (HOG) and texture
+    features no longer resemble the training images. Instead we look at the image as n evenly spaced
+    squares that together cover it: n = min(4, ceil(long/short) + 1).
+    """
+    h, w = bgr.shape[:2]
+    s, long_side = min(h, w), max(h, w)
+    if long_side / s <= MAX_ASPECT:
+        return [bgr]
+    n = min(MAX_VIEWS, int(np.ceil(long_side / s)) + 1)
+    offsets = np.linspace(0, long_side - s, n).astype(int)
+    return [bgr[o:o + s, :] if h > w else bgr[:, o:o + s] for o in offsets]
+
+
+def _features_square(bgr: np.ndarray) -> np.ndarray:
     img = cv2.resize(bgr, (IMG_SIZE, IMG_SIZE), interpolation=cv2.INTER_AREA)
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     return np.concatenate([color_features(img), texture_features(gray), shape_features(gray)]).astype(np.float32)
+
+
+def extract_features(bgr: np.ndarray) -> np.ndarray:
+    """BGR uint8 image of any size -> 1-D float32 feature vector.
+
+    Square images: resized to 256x256. Non-square images: the mean feature vector of their square views
+    (no distortion). Used identically in training and in the API.
+    """
+    views = square_views(bgr)
+    if len(views) == 1:
+        return _features_square(views[0])
+    return np.mean([_features_square(v) for v in views], axis=0).astype(np.float32)
 
 
 def extract_from_path(path: str) -> np.ndarray | None:
